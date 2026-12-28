@@ -65,6 +65,16 @@ async function d1(sql, params = []) {
   return result?.results || [];
 }
 
+// 承認済みタイムスタンプ。テーブル未作成（マイグレーション前）なら空として扱う。
+async function selectApprovedTimestamps() {
+  try {
+    return await d1("SELECT channel_code, stream_index, song_index, time_seconds FROM community_timestamps WHERE status = 'approved' ORDER BY id ASC");
+  } catch (error) {
+    if (/no such table/i.test(error.message)) return [];
+    throw error;
+  }
+}
+
 const select = (table, orderBy) => d1(`SELECT * FROM ${table} ORDER BY ${orderBy}`);
 
 function assignRanks(songs) {
@@ -96,6 +106,9 @@ function deriveArtists(songs) {
 }
 
 function buildDataset(channel, tables, generatedAt = '') {
+  const startTimes = new Map((tables.community_timestamps || [])
+    .filter((row) => row.channel_code === channel.code)
+    .map((row) => [`${row.stream_index}#${row.song_index}`, Number(row.time_seconds)]));
   const statsBySong = new Map(
     tables.song_channel_stats
       .filter((row) => row.channel_id === channel.id)
@@ -114,13 +127,15 @@ function buildDataset(channel, tables, generatedAt = '') {
     .filter((row) => row.channel_id === channel.id)
     .map((stream) => {
       const date = stream.streamed_on;
-      const streamSongs = (streamSongsByStreamId.get(stream.id) || []).map((row) => {
+      const streamSongs = (streamSongsByStreamId.get(stream.id) || []).map((row, songIndex) => {
         const song = songsById.get(row.song_id);
+        const startAt = startTimes.get(`${stream.source_index || 0}#${songIndex}`);
         return {
           title: normalize(song?.title || row.title_snapshot),
           artist: normalize(artistsById.get(song?.artist_id)?.name || row.artist_snapshot),
           key: song?.song_key || row.song_key_snapshot,
           raw: row.raw_text || '',
+          ...(startAt != null ? { t: startAt } : {}),
         };
       });
       const jsDate = new Date(`${date}T00:00:00`);
@@ -239,15 +254,16 @@ function buildLives(tables) {
 }
 
 async function main() {
-  const [channels, artists, songs, streams, streamSongs, songChannelStats] = await Promise.all([
+  const [channels, artists, songs, streams, streamSongs, songChannelStats, communityTimestamps] = await Promise.all([
     select('channels', 'sort_order ASC, id ASC'),
     select('artists', 'id ASC'),
     select('songs', 'id ASC'),
     select('streams', 'channel_id ASC, streamed_on DESC, id ASC'),
     select('stream_songs', 'stream_id ASC, position ASC, id ASC'),
     select('song_channel_stats', 'channel_id ASC, song_id ASC'),
+    selectApprovedTimestamps(),
   ]);
-  const tables = { artists, songs, streams, stream_songs: streamSongs, song_channel_stats: songChannelStats };
+  const tables = { artists, songs, streams, stream_songs: streamSongs, song_channel_stats: songChannelStats, community_timestamps: communityTimestamps };
   const liveData = buildLives(tables);
   const generatedAt = new Date().toISOString();
   const channelDatasets = Object.fromEntries(channels.map((channel) => [channel.code, buildDataset(channel, tables, generatedAt)]));

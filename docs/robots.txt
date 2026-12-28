@@ -3,4 +3,4 @@ Allow: /
 Disallow: /admin.html
 Disallow: /api/
 
-Sitemap: https://your-site.example/sitemap.xml
+Sitemap: https://mukai-d0u.pages.dev/sitemap.xml

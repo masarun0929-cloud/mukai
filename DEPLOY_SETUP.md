@@ -83,6 +83,14 @@ streams: 32
 stream_songs: 391
 ```
 
+### すでに運用中のD1へ追加する場合
+
+タイムスタンプの打刻・審査を使うには、D1 Consoleで次のSQLを1回実行します。既存の表やデータは変更しません。
+
+- [d1/migrations/0001_community_timestamps.sql](d1/migrations/0001_community_timestamps.sql)
+
+新しく作るD1では [d1/schema.sql](d1/schema.sql) に含まれているため不要です。未実行でも公開サイトは動きますが、開始時刻の提案ボタンは表示されず、管理画面の打刻・審査は使えません。
+
 ## 4. D1 Binding
 
 静的JSONだけで表示する場合、公開サイトの表示自体にD1 bindingは必須ではありません。
@@ -187,7 +195,7 @@ GITHUB_STATIC_WORKFLOW=update-static-data.yml
 GITHUB_STATIC_REF=main
 ```
 
-`ADMIN_TOKEN` は `/admin.html` を開くときの管理用パスワードです。公開してはいけません。
+`ADMIN_TOKEN` は `/admin.html` を開くときの管理用パスワードです。公開してはいけません。未設定だと管理APIを誰でも使えてしまうため、必ず設定してください。
 
 `GITHUB_ACTIONS_TOKEN` は、管理画面からGitHub ActionsをdispatchするためのGitHub tokenです。CloudflareのD1用API Tokenとは別物です。
 
@@ -227,6 +235,15 @@ Cloudflare PagesでEnvironment variablesを登録する場所:
 ```
 
 登録・変更後はPagesを再デプロイします。
+
+### 管理画面でできること
+
+- 歌枠の追加、歌枠情報とセトリの編集
+- 曲のジャンル・キーの編集、重複曲の統合
+- 曲ごとの開始時刻の打刻と、閲覧者から届いた提案の審査
+- 歌みた・オリ曲（music.json）の編集、データ品質の確認
+
+承認した開始時刻も、静的JSONを再生成すると公開サイトに反映されます。
 
 ## 9. 通常の更新フロー
 

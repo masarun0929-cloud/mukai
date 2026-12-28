@@ -233,12 +233,11 @@ function _render(rawQuery) {
       html += _sectionLabel('calendar', '配信枠');
       for (const stream of matchedStreams) {
         _flat.push({ type: 'stream', stream });
-        const chLabel = stream.channel === 'new' ? '歌った曲リスト' : stream.channel === 'old' ? '別ch' : '';
         html += `<div class="omni-item" role="option" aria-selected="false" data-omni-idx="${idx++}">
           <span class="omni-item-icon">${icon('calendar')}</span>
           <div class="omni-item-body">
             <span class="omni-item-title">${_hl(escapeHtml(stream.title || '配信'), q)}</span>
-            <span class="omni-item-meta">${fmtDate(stream.date)}${chLabel ? ' · ' + chLabel : ''} · ${stream.songs?.length || 0}曲 · クリックで再生</span>
+            <span class="omni-item-meta">${fmtDate(stream.date)} · ${stream.songs?.length || 0}曲 · クリックで再生</span>
           </div>
         </div>`;
       }
@@ -246,7 +245,7 @@ function _render(rawQuery) {
   }
 
   if (!html) {
-    html = `<div class="omni-empty">「${escapeHtml(rawQuery)}」に一致する結果がありません 🐠</div>`;
+    html = `<div class="omni-empty">「${escapeHtml(rawQuery)}」に一致する結果がありません 🐑</div>`;
   }
   listbox.innerHTML = html;
 }
@@ -317,7 +316,7 @@ function _musicSearchText(video) {
 function _musicTypeLabel(video) {
   switch (video?.type) {
     case 'cover': return '歌みた';
-    case 'office': return 'Re:AcTオリ曲';
+    case 'office': return 'その他オリ曲';
     case 'character': return 'キャラソン';
     default: return 'オリ曲';
   }
