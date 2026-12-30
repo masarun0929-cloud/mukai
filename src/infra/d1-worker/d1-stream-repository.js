@@ -152,6 +152,57 @@ export class D1StreamRepository {
   }
 
   /**
+   * 歌枠と、それに付くデータをまとめて削除する。
+   * D1 の batch は1トランザクションなので、途中で失敗したら何も消えない。
+   *
+   * - 歌唱回数: この枠で歌った分だけ減らす。チャンネル内で他に歌った枠が無い曲は
+   *   統計行ごと消す（残すとサイトに「0回」の曲として出てしまう）。曲自体は残す。
+   * - 開始時刻: 枠番号で紐づくため消す。同じ枠番号の枠が他にあれば触らない。
+   *
+   * @param {Stream} stream
+   * @param {string} channelCode
+   * @param {string} updatedAt - ISO8601
+   * @returns {Promise<{ songCount: number, timestampCount: number }>}
+   */
+  async deleteWithSetlist(stream, channelCode, updatedAt) {
+    const { db } = this.client;
+    const { id, channel_id: channelId, source_index: sourceIndex } = stream;
+    const results = await db.batch([
+      db.prepare(
+        `UPDATE song_channel_stats
+         SET sing_count = MAX(0, sing_count - (
+               SELECT COUNT(*) FROM stream_songs ss
+               WHERE ss.stream_id = ? AND ss.song_id = song_channel_stats.song_id)),
+             updated_at = ?
+         WHERE channel_id = ?
+           AND song_id IN (SELECT song_id FROM stream_songs WHERE stream_id = ?)`,
+      ).bind(id, updatedAt, channelId, id),
+      db.prepare(
+        `DELETE FROM song_channel_stats
+         WHERE channel_id = ?
+           AND song_id IN (SELECT song_id FROM stream_songs WHERE stream_id = ?)
+           AND NOT EXISTS (
+             SELECT 1 FROM stream_songs ss JOIN streams st ON st.id = ss.stream_id
+             WHERE ss.song_id = song_channel_stats.song_id
+               AND st.channel_id = song_channel_stats.channel_id
+               AND st.id <> ?)`,
+      ).bind(channelId, id, id),
+      db.prepare('DELETE FROM stream_songs WHERE stream_id = ?').bind(id),
+      db.prepare(
+        `DELETE FROM community_timestamps
+         WHERE channel_code = ? AND stream_index = ?
+           AND NOT EXISTS (
+             SELECT 1 FROM streams WHERE channel_id = ? AND source_index = ? AND id <> ?)`,
+      ).bind(channelCode, sourceIndex ?? null, channelId, sourceIndex ?? null, id),
+      db.prepare('DELETE FROM streams WHERE id = ?').bind(id),
+    ]);
+    return {
+      songCount: Number(results[2].meta?.changes ?? 0),
+      timestampCount: Number(results[3].meta?.changes ?? 0),
+    };
+  }
+
+  /**
    * 次の source_index を採番する (MAX + 1)。
    * 根拠: admin:252-254 `SELECT COALESCE(MAX(source_index), 0) + 1 AS next_index FROM streams WHERE channel_id = ?`.
    *

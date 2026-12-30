@@ -70,6 +70,8 @@
  * @property {() => Promise<Stream[]>} findAll
  *   - 根拠: data.js:225 `Promise.all([..., db.prepare('SELECT * FROM streams').all()])`
  *   - BuildDatasetUseCase が全歌枠を一括取得する
+ * @property {(stream: Stream, channelCode: string, updatedAt: string) => Promise<{ songCount: number, timestampCount: number }>} deleteWithSetlist
+ *   - 歌枠をセトリ・開始時刻・歌唱回数ごと、1トランザクションで削除する
  * @property {(channelId: number) => Promise<number>} nextSourceIndex
  *   - 根拠: admin:251-254 `SELECT MAX(source_index) FROM streams WHERE channel_id=?`
  *   - 新規 stream 登録時に source_index を採番する

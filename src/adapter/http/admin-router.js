@@ -14,6 +14,7 @@ import { readJsonBody } from './read-json-body.js';
 import { previewStream } from '../../usecase/preview-stream.js';
 import { addStream } from '../../usecase/add-stream.js';
 import { updateStreamInfo } from '../../usecase/update-stream-info.js';
+import { deleteStream } from '../../usecase/delete-stream.js';
 import { replaceSetlist } from '../../usecase/replace-setlist.js';
 import { searchSongs } from '../../usecase/search-songs.js';
 import { listIncompleteSongs } from '../../usecase/list-incomplete-songs.js';
@@ -153,6 +154,12 @@ export function buildAdminRouter(options) {
     const body = (await readJsonBody(ctx.request)) || {};
     const result = await updateStreamInfo(deps, { streamId: Number(m[1]), ...body });
     return jsonResponse(result);
+  }));
+
+  /** 歌枠の削除（セトリ・開始時刻・歌唱回数も合わせて片付ける） */
+  router.delete(/^(?:.*\/)?streams\/(\d+)$/, auth(async (ctx) => {
+    const m = new URL(ctx.request.url).pathname.match(/\/streams\/(\d+)$/);
+    return jsonResponse(await deleteStream(getDeps(ctx), { streamId: Number(m[1]) }));
   }));
 
   /** セトリ全置換 */

@@ -95,9 +95,9 @@ function escapeHtml(value) {
   }[ch]));
 }
 
-async function adminApi(path, body) {
+async function adminApi(path, body, method = body ? 'POST' : 'GET') {
   const res = await fetch(`/api/admin/${path}`, {
-    method: body ? 'POST' : 'GET',
+    method,
     headers: {
       'content-type': 'application/json',
       'x-admin-token': adminToken?.value || '',
@@ -1016,6 +1016,7 @@ function initMusicVideos() {
 /* ─── 歌枠・セトリ編集 ────────────────────────────────────────────────────── */
 
 let _editStreamId = null;
+let _editStream = null;    // 保存済みの { 枠情報, songCount }。削除の確認に使う
 /** @type {import('./admin/setlist-rows.js').SetlistRow[]} */
 let _setlistRows = [];
 /** ドラッグ中の行位置。ドラッグしていないときは null。 */
@@ -1186,6 +1187,8 @@ async function _loadStreamForEdit(streamId) {
     const data = await adminApi(`streams/${streamId}/songs`);
     const s = data.stream;
     _editStreamId = streamId;
+    _editStream = { ...s, songCount: (data.songs || []).length };
+    $('#delete-stream-status').textContent = '';
 
     $('#edit-streamed-on').value = s.streamed_on || '';
     $('#edit-source-index').value = s.source_index != null ? s.source_index : '';
@@ -1204,6 +1207,45 @@ async function _loadStreamForEdit(streamId) {
     $('#stream-edit-form').scrollIntoView({ behavior: 'smooth', block: 'start' });
   } catch (err) {
     $('#stream-edit-status').textContent = `エラー: ${err.message || err}`;
+  }
+}
+
+/** 編集中の歌枠を削除する。確認には入力欄ではなく保存済みの内容を出す */
+async function _deleteEditingStream(btn) {
+  const target = _editStream;
+  if (!_editStreamId || target?.id !== _editStreamId) return;
+  const ok = confirm([
+    '次の歌枠を削除します。元に戻せません。',
+    '',
+    `配信日: ${target.streamed_on}（第${target.source_index ?? '—'}枠）`,
+    `タイトル: ${target.title || '（なし）'}`,
+    `セトリ: ${target.songCount}曲`,
+    '',
+    'セトリと登録済みの開始時刻も消え、歌唱回数が減ります。よろしいですか？',
+  ].join('\n'));
+  if (!ok) return;
+
+  const status = $('#delete-stream-status');
+  status.textContent = '削除中…';
+  btn.disabled = true;
+  try {
+    const data = await adminApi(`streams/${target.id}`, undefined, 'DELETE');
+    if (_editStreamId === target.id) {
+      _editStreamId = null;
+      _editStream = null;
+      $('#stream-edit-form').style.display = 'none';
+      $('#stream-edit-badge').textContent = '選択中なし';
+    }
+    $(`#edit-stream option[value="${target.id}"]`)?.remove();
+    _mkForgetStream(target.id);
+    status.textContent = '';
+    $('#stream-edit-status').textContent =
+      `${target.streamed_on} 第${target.source_index ?? '—'}枠を削除しました（${data.songCount}曲、開始時刻${data.timestampCount}件）。サイトに反映するには静的データ生成を実行してください。`;
+    $('#stream-edit-section').scrollIntoView({ behavior: 'smooth', block: 'start' });
+  } catch (err) {
+    status.textContent = `エラー: ${err.message || err}`;
+  } finally {
+    btn.disabled = false;
   }
 }
 
@@ -1265,6 +1307,8 @@ function initStreamEdit() {
       $('#stream-info-status').textContent = `エラー: ${err.message || err}`;
     }
   });
+
+  $('#delete-stream-btn')?.addEventListener('click', (event) => _deleteEditingStream(event.currentTarget));
 
   _initSetlistRowEvents();
 
@@ -1677,6 +1721,21 @@ function _mkPasteApply() {
   _mkRenderRows();
   $('#marker-paste-status').textContent =
     `${applied}曲を打刻表に反映しました。内容を確認して「サイトに開始時刻を保存」を押すと D1 に保存されます。`;
+}
+
+/** 削除された歌枠を打刻ツールからも外す。開いたままだと、消えた枠へ時刻を保存できてしまう */
+function _mkForgetStream(streamId) {
+  if (_mkStreams.some((s) => s.id === streamId)) {
+    _mkStreams = _mkStreams.filter((s) => s.id !== streamId);
+    _mkRenderStreamOptions();
+  }
+  if (_mkStream?.id !== streamId) return;
+  _mkStream = null;
+  _mkSongs = [];
+  _mkMarks = [];
+  if (_mkPlayer?.destroy) { _mkPlayer.destroy(); _mkPlayer = null; }
+  $('#marker-workspace').hidden = true;
+  $('#marker-badge').textContent = '選択中なし';
 }
 
 async function _mkOpenStream(streamId, channelCode) {
